@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="4.23.7">
+<meta name="app-version" content="4.23.8">
 <title>風味記帳</title>
 <meta name="theme-color" content="#1b1b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -330,6 +330,14 @@
   .pp-sum { margin: 4px 0 10px; font-weight: 700; } .pp-sum.bad { color: var(--bad); }
   @media (max-width: 560px) { .pp-row { grid-template-columns: minmax(0, 1fr) 90px 32px 32px 24px; gap: 4px; } }
   .ce-stop { margin: 0; padding: 10px 6px; font-size: 14px; color: var(--muted); }
+  .ce-sw { display: flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; justify-self: start; }
+  .ce-sw input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .ce-sw .sw { width: 46px; height: 28px; border-radius: 14px; background: var(--line); position: relative; flex: none; transition: background .15s; }
+  .ce-sw .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .15s; }
+  .ce-sw input:checked + .sw { background: var(--ok); }
+  .ce-sw input:checked + .sw::after { left: 21px; }
+  .ce-sw input:focus-visible + .sw { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .ce-sw small { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
   .ce-row.off input:first-child { color: var(--muted); text-decoration: line-through; }
   @media (max-width: 560px) { .ce-row { grid-template-columns: minmax(0, 1fr) 112px 30px 30px 22px; gap: 4px; } .ce-row .pe-mv { height: 38px; } .ce-row .ce-stop { font-size: 13px; } }
   .pe-mv { padding: 0; height: 40px; background: var(--soft); font-size: 16px; }
@@ -1085,7 +1093,7 @@
 <div id="toast"></div>
 <div id="busy">處理中…</div>
 
-<script src="compute.js?v=4.23.7"></script>
-<script src="app.js?v=4.23.7"></script>
+<script src="compute.js?v=4.23.8"></script>
+<script src="app.js?v=4.23.8"></script>
 </body>
 </html>

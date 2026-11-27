@@ -1,6 +1,6 @@
 /* 風味記帳 App v2：離線優先，有網路自動同步到 Google 試算表 */
 'use strict';
-var APP_VERSION = '4.23.7';   // 和 sw.js 的 VERSION 一起改
+var APP_VERSION = '4.23.8';   // 和 sw.js 的 VERSION 一起改
 // 畫面（index.html）和程式（app.js）版本不一樣（更新到一半、網路慢拿到舊的）：重新載入一次拿齊同一版，避免畫面缺東缺西
 (function () {
   var m = document.querySelector('meta[name="app-version"]'), hv = m && m.getAttribute('content');
@@ -2529,7 +2529,7 @@ function renderDefaults() {
     ? ST.sess.store + '的員工。人事頁的「＋名字」、月薪／時薪和勞健保照這裡帶入。點名字展開修改；不做了的取消勾選「在職」就好，以前的薪資紀錄會留著。'
     : tab === '店家' ? ST.sess.store + '的設定。現金差額一律算進月盈餘（多收加、短少扣），超過門檻會在「需要注意」提醒。'
     : tab === '股東' ? ST.sess.store + '的股東和分紅比例，總覽的「應分多少」照這裡算，比例加起來要 100%。改了比例，以前月份的應分金額也會照新比例重算。'
-    : ST.sess.store + '的進貨分類，進貨頁的分類按鈕照這裡的順序顯示。點「一直用」可以選從哪個月開始停用。';
+    : ST.sess.store + '的進貨分類，進貨頁的分類按鈕照這裡的順序顯示。右邊開關關掉＝這個月起停用（以前的進貨還在），打開＝繼續用。';
   $('ee-pane').classList.toggle('hide', tab !== '員工');
   $('sp-pane').classList.toggle('hide', tab !== '店家');
   $('pp-pane').classList.toggle('hide', tab !== '股東');
@@ -2694,8 +2694,8 @@ function renderCatEditor() {
   }
   $('ce-list').innerHTML = ST.ce.items.map(function (c, i) {
     return '<div class="ce-row' + (c.to && c.to <= todayStr().slice(0, 7) ? ' off' : '') + '"><input value="' + esc(c.cat) + '" placeholder="分類名稱" oninput="ceSet(' + i + ',\'cat\',this.value)">' +
-      (c.to || c.editTo ? '<input type="month" value="' + esc(c.to) + '" title="從這個月開始不用（清空＝一直用）" onchange="ceSet(' + i + ',\'to\',this.value,true)">'
-        : '<button class="ghost ce-stop" onclick="ceStop(' + i + ')">一直用</button>') +
+      // 開關：開＝使用中；關＝從這個月起停用（停用月份存在 to）
+      (function () { var on = !(c.to && c.to <= todayStr().slice(0, 7)); return '<label class="ce-sw"><input type="checkbox"' + (on ? ' checked' : '') + ' onchange="ceToggle(' + i + ',this.checked)"><span class="sw"></span><small>' + (on ? (c.to ? c.to.replace('-', '/') + ' 起停' : '使用中') : '停用') + '</small></label>'; })() +
       '<button class="pe-mv" onclick="ceMove(' + i + ',-1)" aria-label="上移">↑</button><button class="pe-mv" onclick="ceMove(' + i + ',1)" aria-label="下移">↓</button>' +
       '<button class="danger del-x" aria-label="刪除" title="刪除" onclick="ceDel(' + i + ')">✕</button></div>';
   }).join('') || '<p class="muted">還沒有分類，按下面「＋ 新增分類」</p>';
@@ -2703,11 +2703,7 @@ function renderCatEditor() {
   $('ce-save').textContent = ST.ce.dirty ? '儲存進貨分類' : '沒有變更';
 }
 function ceSet(i, k, v, redraw) { ST.ce.items[i][k] = v; ST.ce.dirty = true; if (redraw) renderCatEditor(); else { $('ce-save').disabled = false; $('ce-save').textContent = '儲存進貨分類'; } }
-function ceStop(i) {
-  ST.ce.items[i].editTo = true; renderCatEditor();
-  var inp = $('ce-list').querySelectorAll('.ce-row')[i].querySelector('input[type=month]');
-  if (inp) { inp.focus(); try { inp.showPicker(); } catch (e) { /* 舊瀏覽器沒有 showPicker */ } }
-}
+function ceToggle(i, on) { ceSet(i, 'to', on ? '' : todayStr().slice(0, 7), true); }   // 關掉＝這個月起停用；打開＝一直用
 function ceMove(i, d) { var j = i + d; if (j < 0 || j >= ST.ce.items.length) return; var t = ST.ce.items[i]; ST.ce.items[i] = ST.ce.items[j]; ST.ce.items[j] = t; ST.ce.dirty = true; renderCatEditor(); }
 function ceDel(i) {
   if (!confirm('刪除分類「' + (ST.ce.items[i].cat || '') + '」？\n（以前的進貨紀錄還在；只是不再用的話，建議填「停用月份」就好）')) return;
