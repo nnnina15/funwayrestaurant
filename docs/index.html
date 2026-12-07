@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="4.23.8">
+<meta name="app-version" content="4.24.1">
 <title>風味記帳</title>
 <meta name="theme-color" content="#1b1b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -783,6 +783,30 @@
     .msum .dlv-p em { display: block; margin: 0; text-align: right; }
     .msum td.n { word-break: keep-all; }
   }
+  /* 趨勢圖 */
+  .tchart { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 12px 6px; margin: 12px 0 18px; }
+  .tchart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .tc-bar, .tc-dot { cursor: pointer; }
+  .tc-lval { fill: var(--ok); font-size: 11px; font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+  .tc-lval.neg { fill: var(--bad); }
+  .tc-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .tc-h b { font-size: 16px; }
+  .tc-leg { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .tc-leg span { display: inline-flex; align-items: center; gap: 5px; }
+  .tc-leg i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+  .tc-leg .lg-bar { background: color-mix(in srgb, var(--amber) 75%, var(--card)); }
+  .tc-leg .lg-line { height: 3px; background: var(--ok); }
+  .tc-leg .lg-avg { height: 0; border-top: 2px dashed var(--brand); }
+  .tc-bar { fill: color-mix(in srgb, var(--amber) 75%, var(--card)); }
+  .tc-bar.hi { fill: color-mix(in srgb, var(--amber) 45%, var(--card)); }
+  .tc-line { fill: none; stroke: var(--ok); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .tc-dot { fill: var(--card); stroke: var(--ok); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .tc-dot.neg { stroke: var(--bad); }
+  .tc-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .tc-zero { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .tc-avg { stroke: var(--brand); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+  .tc-ax { fill: var(--muted); font-size: 11px; }
+  .tc-val { fill: var(--ink); font-size: 11px; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -1093,7 +1117,7 @@
 <div id="toast"></div>
 <div id="busy">處理中…</div>
 
-<script src="compute.js?v=4.23.8"></script>
-<script src="app.js?v=4.23.8"></script>
+<script src="compute.js?v=4.24.1"></script>
+<script src="app.js?v=4.24.1"></script>
 </body>
 </html>

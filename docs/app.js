@@ -1,6 +1,6 @@
 /* 風味記帳 App v2：離線優先，有網路自動同步到 Google 試算表 */
 'use strict';
-var APP_VERSION = '4.23.8';   // 和 sw.js 的 VERSION 一起改
+var APP_VERSION = '4.24.1';   // 和 sw.js 的 VERSION 一起改
 // 畫面（index.html）和程式（app.js）版本不一樣（更新到一半、網路慢拿到舊的）：重新載入一次拿齊同一版，避免畫面缺東缺西
 (function () {
   var m = document.querySelector('meta[name="app-version"]'), hv = m && m.getAttribute('content');
@@ -2194,6 +2194,39 @@ function fixTheads(root) {
   });
 }
 window.addEventListener('resize', function () { ['dd-body', 'y-body'].forEach(function (id) { var el = $(id); if (el && !el.classList.contains('hide')) fixTheads(el); }); });
+// ---- 趨勢圖（純 SVG，不用外部套件）：長條＝營收、折線＝盈餘；平均虛線；點一下長條看數字 ----
+function shortMoney(v) { var a = Math.abs(v); return (v < 0 ? '-' : '') + (a >= 10000 ? (Math.round(a / 1000) / 10) + '萬' : money(a)); }
+function trendChart(o) {
+  var n = o.labels.length; if (!n) return '';
+  var W = Math.max(300, Math.min((window.innerWidth || 640) - 56, 1000)), H = 220, padL = 50, padR = 8, padT = 22, padB = 26, cw = (W - padL - padR) / n;
+  var vals = (o.bars ? o.bars.vals : []).concat(o.line ? o.line.vals.filter(function (v) { return v !== null; }) : []).concat(o.avg ? [o.avg] : []);
+  var max = Math.max.apply(null, vals.concat([0])), min = Math.min.apply(null, vals.concat([0]));
+  if (max === min) max = min + 1;
+  var span = max - min, y = function (v) { return padT + (max - v) / span * (H - padT - padB); };
+  var g = '';
+  [0, 0.5, 1].forEach(function (t) { var v = max - span * t, yy = y(v); g += '<line class="tc-grid" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + yy + '" y2="' + yy + '"/><text class="tc-ax" x="' + (padL - 4) + '" y="' + (yy + 4) + '" text-anchor="end">' + shortMoney(Math.round(v)) + '</text>'; });
+  if (min < 0) g += '<line class="tc-zero" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+  var every = n > 16 ? Math.ceil(n / 10) : 1, showVal = cw >= 46;   // 每根長條夠寬才標數字，不然點一下看
+  o.labels.forEach(function (l, i) {
+    var cx = padL + cw * (i + 0.5);
+    if (o.bars) {
+      var v = o.bars.vals[i] || 0, bw = Math.max(cw * 0.62, 2), top = y(Math.max(v, 0)), bh = Math.abs(y(v) - y(0));
+      if (v) g += '<rect class="tc-bar' + (o.bars.hi && o.bars.hi(i) ? ' hi' : '') + '" x="' + (cx - bw / 2) + '" y="' + top + '" width="' + bw + '" height="' + Math.max(bh, 1) + '" rx="2" onclick="toast(\'' + jsq(l + '　' + o.bars.name + ' ' + money(v)) + '\')"><title>' + esc(l) + '　' + esc(o.bars.name) + ' ' + money(v) + '</title></rect>';
+      if (v && showVal) g += '<text class="tc-val" x="' + cx + '" y="' + (top - 4) + '" text-anchor="middle">' + shortMoney(v) + '</text>';
+    }
+    if (i % every === 0 || i === n - 1) g += '<text class="tc-ax" x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(l) + '</text>';
+  });
+  if (o.avg) g += '<line class="tc-avg" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(o.avg) + '" y2="' + y(o.avg) + '"/>';
+  if (o.line) {
+    var pts = [];
+    o.line.vals.forEach(function (v, i) { if (v !== null) pts.push([padL + cw * (i + 0.5), y(v), v, i]); });
+    if (pts.length > 1) g += '<polyline class="tc-line" points="' + pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '"/>';
+    if (showVal) pts.forEach(function (p) { g += '<text class="tc-lval' + (p[2] < 0 ? ' neg' : '') + '" x="' + p[0] + '" y="' + (p[1] + 16) + '" text-anchor="middle">' + shortMoney(p[2]) + '</text>'; });
+    pts.forEach(function (p) { g += '<circle class="tc-dot' + (p[2] < 0 ? ' neg' : '') + '" cx="' + p[0] + '" cy="' + p[1] + '" r="' + (n > 16 ? 2.5 : 4) + '" onclick="toast(\'' + jsq(o.labels[p[3]] + '　' + o.line.name + ' ' + money(p[2])) + '\')"><title>' + esc(o.labels[p[3]]) + '　' + esc(o.line.name) + ' ' + money(p[2]) + '</title></circle>'; });
+  }
+  var leg = (o.bars ? '<span><i class="lg-bar"></i>' + esc(o.bars.name) + '</span>' : '') + (o.line ? '<span><i class="lg-line"></i>' + esc(o.line.name) + '</span>' : '') + (o.avg ? '<span><i class="lg-avg"></i>平均 ' + money(Math.round(o.avg)) + '</span>' : '');
+  return '<div class="tchart"><div class="tc-h"><b>' + esc(o.title) + (showVal ? '' : '<small class="muted">　點長條看數字</small>') + '</b><div class="tc-leg">' + leg + '</div></div><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.title) + '">' + g + '</svg></div>';
+}
 function renderDayView() {
   var month = $('m-month').value, V = view();
   var y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)), last = new Date(y, mo, 0).getDate();
@@ -2245,6 +2278,13 @@ function renderDayView() {
 
   var h = '<div class="kpis">' + kpi('總營收', T.total, '現場＋panda＋uber', true) + kpi('日均營收', T.days ? Math.round(T.total / T.days) : 0, '營業 ' + T.days + ' 天') +
     kpi('進貨總支出', -PT, T.total ? '佔總營收 ' + pct(PT / T.total) : '') + kpi('現金差額累計', T.diff) + '</div>';
+  h += trendChart({ title: Number(month.slice(5)) + ' 月每日營收', labels: days.map(function (dd) { return String(Number(dd.key.slice(8))); }),
+    bars: { name: '總營收', vals: days.map(function (dd) { var r = daily[dd.key]; return r && !r.closed ? r.site + r.panda + r.uber : 0; }), hi: function (i) { return days[i].weekend; } },
+    line: { name: '營收−進貨', vals: days.map(function (dd) {   // 每日只有進貨，人事、固定支出是月結 → 用「營收−當天進貨」看每天賺多少
+      var r = daily[dd.key], b = buy[dd.key] || {}, sp = Object.keys(b).reduce(function (x, c) { return x + b[c]; }, 0);
+      if ((!r || r.closed) && !sp) return null;
+      return (r && !r.closed ? r.site + r.panda + r.uber : 0) - sp; }) },
+    avg: T.days ? T.total / T.days : 0 });
   h += '<h2>實際營收</h2><p class="muted swipe">← 表格可以左右滑動 →</p><div class="xscroll"><table class="ytable"><thead>' + revHead + '</thead><tbody>' + revTot + revRows + '</tbody></table></div>';
   h += '<h2 style="margin-top:22px">支出計算（進貨）</h2><p class="muted swipe">← 表格可以左右滑動 →</p><div class="xscroll"><table class="ytable"><thead>' + buyHead + '</thead><tbody>' + buyTot + buyRows + '</tbody></table></div>';
   h += '<p class="muted">總營收＝現場＋panda＋uber（Panda、Uber 是營業額，不是實際入帳）。月結請看「月」。</p>';
@@ -2307,6 +2347,7 @@ function renderAllYears() {
     kpi('實際營收', actAll, '工作 ' + daysAll + ' 天｜日均 ' + money(daysAll ? Math.round(actAll / daysAll) : 0)) +
     kpi('人事', staffAll, '佔實際營收 ' + pct(actAll ? staffAll / actAll : 0)) +
     kpi('貨款', purAll, '佔實際營收 ' + pct(actAll ? purAll / actAll : 0)) + '</div>';
+  cards += trendChart({ title: '歷年趨勢', labels: years, bars: { name: '實際營收', vals: rows.map(function (o) { return o.actual; }) }, line: { name: '盈餘', vals: rows.map(function (o) { return o.profit; }) } });
   var h = cards + '<h2>歷年</h2><p class="muted swipe">← 表格可以左右滑動 →</p><div class="xscroll"><table class="ytable eq" style="min-width:' + (120 + all.length * 110) + 'px"><thead><tr><th>項目</th>' +
     all.map(function (o) { return '<th class="n">' + esc(o.y) + (o.y === todayStr().slice(0, 4) ? '<span class="tag">進行中</span>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
     items.map(function (it) {
@@ -2378,7 +2419,9 @@ function renderYearTab() {
     kpi(cur + ' 當年結餘', yProfit - yPaid - yRes - yDed - yLoan, '今年留下的錢（不含上一年）') +
     kpi('實際營收', yAct, '工作 ' + yDays + ' 天｜日均 ' + money(yDays ? Math.round(yAct / yDays) : 0)) +
     kpi('人事', sum(months, function (m) { return m.staff; }), '佔實際營收 ' + pct(yAct ? sum(months, function (m) { return m.staff; }) / yAct : 0)) +
-    kpi('貨款', sum(months, function (m) { return m.purchase; }), '佔實際營收 ' + pct(yAct ? sum(months, function (m) { return m.purchase; }) / yAct : 0)) + '</div></div><h2>盈餘與分紅</h2><p class="muted swipe">← 表格可以左右滑動 →</p><div class="xscroll"><table class="ytable eq" style="min-width:' + (128 + cols.length * 96) + 'px"><thead><tr><th>' + cur + '</th>' +
+    kpi('貨款', sum(months, function (m) { return m.purchase; }), '佔實際營收 ' + pct(yAct ? sum(months, function (m) { return m.purchase; }) / yAct : 0)) + '</div></div>' + trendChart({ title: cur + ' 每月趨勢', labels: months.map(function (m) { return Number(m.month.slice(5)) + '月'; }),
+      bars: { name: '實際營收', vals: months.map(function (m) { return m.actual; }), hi: function (i) { return months[i].status === '進行中'; } },
+      line: { name: '月盈餘', vals: months.map(function (m) { return m.profit; }) } }) + '<h2>盈餘與分紅</h2><p class="muted swipe">← 表格可以左右滑動 →</p><div class="xscroll"><table class="ytable eq" style="min-width:' + (128 + cols.length * 96) + 'px"><thead><tr><th>' + cur + '</th>' +
     cols.map(function (c) { return '<th class="n">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
   [1, 2, 3, 4].forEach(function (q) {
     var qm = months.filter(function (m) { return Math.ceil(Number(m.month.slice(5, 7)) / 3) === q; });
