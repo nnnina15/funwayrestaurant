@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="4.24.1">
+<meta name="app-version" content="4.25.0">
 <title>風味記帳</title>
 <meta name="theme-color" content="#1b1b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -807,6 +807,13 @@
   .tc-avg { stroke: var(--brand); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
   .tc-ax { fill: var(--muted); font-size: 11px; }
   .tc-val { fill: var(--ink); font-size: 11px; font-weight: 700; }
+  /* 分店比較 */
+  .cmp-ctl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .cmp-ctl select, .cmp-ctl input { width: auto; padding: 8px 10px; font-size: 15px; }
+  .tc-leg .lg-s { height: 3px; }
+  .tc-s { fill: none; stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .tc-sd { stroke-width: 2; fill: var(--card); vector-effect: non-scaling-stroke; cursor: pointer; }
+  .cmp-tbl td.lead { font-weight: 800; }
 </style>
 </head>
 <body>
@@ -1034,7 +1041,7 @@
       <div class="ov-top">
         <h2>總覽</h2>
         <div class="seg" id="ov-seg">
-          <button data-v="day" onclick="setOverview('day')">日</button><button data-v="month" onclick="setOverview('month')">月</button><button data-v="year" onclick="setOverview('year')">年</button><button data-v="all" onclick="setOverview('all')">歷年</button>
+          <button data-v="cmp" id="ov-cmp" class="hide" onclick="setOverview('cmp')">分店比較</button><button data-v="day" onclick="setOverview('day')">日</button><button data-v="month" onclick="setOverview('month')">月</button><button data-v="year" onclick="setOverview('year')">年</button><button data-v="all" onclick="setOverview('all')">歷年</button>
         </div>
       </div>
       <div id="ov-month-pick"><label>月份</label><input id="m-month" type="month" onchange="renderOverview()"></div>
@@ -1044,6 +1051,7 @@
       <div id="dd-body" style="margin-top:14px"></div>
       <div id="m-body" style="margin-top:14px"></div>
       <div id="y-body" style="margin-top:14px"></div>
+      <div id="c-body" style="margin-top:14px"></div>
     </div>
   </section>
 
@@ -1117,7 +1125,7 @@
 <div id="toast"></div>
 <div id="busy">處理中…</div>
 
-<script src="compute.js?v=4.24.1"></script>
-<script src="app.js?v=4.24.1"></script>
+<script src="compute.js?v=4.25.0"></script>
+<script src="app.js?v=4.25.0"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 /* 風味記帳 App v2：離線優先，有網路自動同步到 Google 試算表 */
 'use strict';
-var APP_VERSION = '4.24.1';   // 和 sw.js 的 VERSION 一起改
+var APP_VERSION = '4.25.0';   // 和 sw.js 的 VERSION 一起改
 // 畫面（index.html）和程式（app.js）版本不一樣（更新到一半、網路慢拿到舊的）：重新載入一次拿齊同一版，避免畫面缺東缺西
 (function () {
   var m = document.querySelector('meta[name="app-version"]'), hv = m && m.getAttribute('content');
@@ -2130,6 +2130,110 @@ function computeLocal() {
   return r;
 }
 
+/* ---------- 分店比較（只有「管理」角色、可以看兩家店以上才有） ---------- */
+function canCompare() { return !!(ST.sess && ST.sess.role === 'admin' && (ST.sess.stores || []).length > 1); }
+var STORE_COLORS = ['#e4553a', '#2f7fbf', '#3a9a5b', '#b07cc6', '#d9a020', '#5a6b7a'];
+// 某家店的資料（試算表最後一次的資料＋這台裝置還沒上傳的）算出每月結果；沒下載過的店先去試算表拿
+function storeCalc(st) {
+  var sn = st === ST.sess.store ? ST.snap : LS.get(k_('snap', st), null);
+  if (!sn || !sn.data) return null;
+  if (st === ST.sess.store) { var L = computeLocal(); return { V: L.V, R: L.R }; }
+  var V = JSON.parse(JSON.stringify(sn.data)), C = sn.config || {};
+  LS.get(k_('outbox', st), []).forEach(function (op) { applyOp_(V, op, st); });
+  var emps = {}; emps[st] = (C.employees || []).map(function (e) { return e.name; });
+  return { V: V, R: computeAll_({ stores: [C.store], partners: C.partners || [], employees: emps,
+    daily: V.daily, purchase: V.purchase, expense: V.expense, payroll: V.payroll, delivery: V.delivery, deduct: V.deduct }, todayStr()) };
+}
+function loadOtherStores(done) {
+  var miss = (ST.sess.stores || []).filter(function (st) { return st !== ST.sess.store && !(LS.get(k_('snap', st), null) || {}).data; });
+  if (!miss.length) return done();
+  var left = miss.length;
+  miss.forEach(function (st) {
+    api('sync', { account: ST.sess.account, store: st, token: ST.sess.token, ops: [], have: haveOf(st) })
+      .then(function (r) { if (ST.sess) acceptPull(r, st); }, function () { /* 沒網路：這家店先不顯示 */ })
+      .then(function () { if (--left === 0) done(); });
+  });
+}
+// 多條折線（一家店一條）
+function multiChart(o) {
+  var n = o.labels.length; if (!n || !o.series.length) return '';
+  var W = Math.max(300, Math.min((window.innerWidth || 640) - 56, 1000)), H = 220, padL = 50, padR = 10, padT = 16, padB = 26, cw = (W - padL - padR) / n;
+  var all = []; o.series.forEach(function (s) { s.vals.forEach(function (v) { if (v !== null) all.push(v); }); });
+  var max = Math.max.apply(null, all.concat([0])), min = Math.min.apply(null, all.concat([0])); if (max === min) max = min + 1;
+  var span = max - min, y = function (v) { return padT + (max - v) / span * (H - padT - padB); };
+  var g = '';
+  [0, 0.5, 1].forEach(function (t) { var v = max - span * t, yy = y(v); g += '<line class="tc-grid" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + yy + '" y2="' + yy + '"/><text class="tc-ax" x="' + (padL - 4) + '" y="' + (yy + 4) + '" text-anchor="end">' + shortMoney(Math.round(v)) + '</text>'; });
+  if (min < 0) g += '<line class="tc-zero" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+  var every = n > 16 ? Math.ceil(n / 10) : 1;
+  o.labels.forEach(function (l, i) { if (i % every === 0 || i === n - 1) g += '<text class="tc-ax" x="' + (padL + cw * (i + 0.5)) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(l) + '</text>'; });
+  o.series.forEach(function (s) {
+    var pts = []; s.vals.forEach(function (v, i) { if (v !== null) pts.push([padL + cw * (i + 0.5), y(v), v, i]); });
+    if (pts.length > 1) g += '<polyline class="tc-s" style="stroke:' + s.color + '" points="' + pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '"/>';
+    pts.forEach(function (p) { g += '<circle class="tc-sd" style="stroke:' + s.color + '" cx="' + p[0] + '" cy="' + p[1] + '" r="' + (n > 16 ? 2.5 : 4) + '" onclick="toast(\'' + jsq(s.name + '　' + o.labels[p[3]] + '　' + money(p[2])) + '\')"><title>' + esc(s.name + ' ' + o.labels[p[3]] + ' ' + money(p[2])) + '</title></circle>'; });
+  });
+  var leg = o.series.map(function (s) { return '<span><i class="lg-s" style="background:' + s.color + '"></i>' + esc(s.name) + '</span>'; }).join('');
+  return '<div class="tchart"><div class="tc-h"><b>' + esc(o.title) + '<small class="muted">　點圓點看數字</small></b><div class="tc-leg">' + leg + '</div></div><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.title) + '">' + g + '</svg></div>';
+}
+function cmpSet(k, v) { ST[k] = v; renderCompare(); }
+function renderCompare() {
+  var body = $('c-body');
+  if (!ST.cmpLoaded) { body.innerHTML = '<p class="muted">正在讀取各分店資料…</p>'; return loadOtherStores(function () { ST.cmpLoaded = true; renderCompare(); }); }
+  var mode = ST.cmpMode || 'month', today = todayStr();
+  var stores = (ST.sess.stores || []).map(function (st, i) { var c = storeCalc(st); return c && { name: st, color: STORE_COLORS[i % STORE_COLORS.length], V: c.V, R: c.R }; }).filter(Boolean);
+  var miss = (ST.sess.stores || []).filter(function (st) { return !stores.some(function (x) { return x.name === st; }); });
+  var years = {}; stores.forEach(function (s) { s.R.months.forEach(function (m) { if (m.status !== '未來') years[m.month.slice(0, 4)] = true; }); });
+  var ys = Object.keys(years).sort();
+  var cy = ST.cmpYear && years[ST.cmpYear] ? ST.cmpYear : (years[today.slice(0, 4)] ? today.slice(0, 4) : ys[ys.length - 1]);
+  var cm = ST.cmpMonth || today.slice(0, 7);
+  var ctl = '<div class="cmp-ctl"><div class="seg ymode">' + [['day', '日'], ['month', '月'], ['year', '年']].map(function (x) { return '<button class="' + (mode === x[0] ? 'on' : '') + '" onclick="cmpSet(\'cmpMode\',\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>' +
+    (mode === 'day' ? '<input type="month" value="' + cm + '" onchange="cmpSet(\'cmpMonth\',this.value)">' : '') +
+    (mode === 'month' ? '<select onchange="cmpSet(\'cmpYear\',this.value)">' + ys.map(function (y) { return '<option' + (y === cy ? ' selected' : '') + '>' + y + '</option>'; }).join('') + '</select>' : '') + '</div>';
+  var labels = [], rev = [], prof = [], revName, profName, unit;
+  if (mode === 'day') {
+    var yy = +cm.slice(0, 4), mo = +cm.slice(5, 7), last = new Date(yy, mo, 0).getDate();
+    for (var d = 1; d <= last; d++) labels.push(String(d));
+    stores.forEach(function (s) {
+      var daily = {}, buy = {};
+      s.V.daily.forEach(function (r) { if (r.date.slice(0, 7) === cm && !r.closed) daily[r.date] = r.site + r.panda + r.uber; });
+      s.V.purchase.forEach(function (r) { if (r.date.slice(0, 7) === cm) buy[r.date] = (buy[r.date] || 0) + Number(r.amount || 0); });
+      var keys = labels.map(function (l) { return cm + '-' + p2(+l); });
+      rev.push(keys.map(function (k) { return k in daily ? daily[k] : null; }));
+      prof.push(keys.map(function (k) { return k in daily || buy[k] ? (daily[k] || 0) - (buy[k] || 0) : null; }));
+    });
+    revName = Number(cm.slice(5)) + ' 月每日總營收'; profName = Number(cm.slice(5)) + ' 月每日營收−進貨'; unit = '天';
+  } else if (mode === 'month') {
+    for (var m = 1; m <= 12; m++) labels.push(m + '月');
+    stores.forEach(function (s) {
+      var by = {}; s.R.months.forEach(function (x) { if (x.status !== '未來') by[x.month] = x; });
+      var ks = labels.map(function (l, i) { return cy + '-' + p2(i + 1); });
+      rev.push(ks.map(function (k) { return by[k] ? by[k].actual : null; }));
+      prof.push(ks.map(function (k) { return by[k] ? by[k].profit : null; }));
+    });
+    revName = cy + ' 每月實際營收'; profName = cy + ' 每月月盈餘'; unit = '月';
+  } else {
+    labels = ys.slice();
+    stores.forEach(function (s) {
+      var a = {}, p = {}; s.R.months.forEach(function (x) { if (x.status === '未來') return; var y = x.month.slice(0, 4); a[y] = (a[y] || 0) + x.actual; p[y] = (p[y] || 0) + x.profit; });
+      rev.push(labels.map(function (y) { return y in a ? a[y] : null; }));
+      prof.push(labels.map(function (y) { return y in p ? p[y] : null; }));
+    });
+    revName = '歷年實際營收'; profName = '歷年盈餘'; unit = '年';
+  }
+  var ser = function (vals) { return stores.map(function (s, i) { return { name: s.name, color: s.color, vals: vals[i] }; }); };
+  var sum = function (a) { return a.reduce(function (x, v) { return x + (v || 0); }, 0); };
+  var cnt = function (a) { return a.filter(function (v) { return v !== null; }).length; };
+  var tot = stores.map(function (s, i) { return { r: sum(rev[i]), p: sum(prof[i]), n: cnt(rev[i]) }; });
+  var bestR = Math.max.apply(null, tot.map(function (t) { return t.r; })), bestP = Math.max.apply(null, tot.map(function (t) { return t.p; }));
+  var tbl = '<div class="xscroll"><table class="xlist xsum cmp-tbl"><thead><tr><th>分店</th><th class="n">' + (mode === 'day' ? '總營收' : '實際營收') + '合計</th><th class="n">平均每' + unit + '</th><th class="n">' + (mode === 'day' ? '營收−進貨' : '盈餘') + '合計</th><th class="n">盈餘率</th></tr></thead><tbody>' +
+    stores.map(function (s, i) { var t = tot[i];
+      return '<tr><th><i class="dotc" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + s.color + ';margin-right:6px"></i>' + esc(s.name) + '</th><td class="n' + (t.r === bestR && stores.length > 1 ? ' lead' : '') + '">' + money(t.r) + '</td><td class="n">' + money(t.n ? Math.round(t.r / t.n) : 0) + '</td><td class="n' + sgn(t.p) + (t.p === bestP && stores.length > 1 ? ' lead' : '') + '">' + money(t.p) + '</td><td class="n">' + (t.r ? pct(t.p / t.r) : '—') + '</td></tr>'; }).join('') +
+    '</tbody></table></div>';
+  body.innerHTML = ctl + multiChart({ title: revName, labels: labels, series: ser(rev) }) + multiChart({ title: profName, labels: labels, series: ser(prof) }) + tbl +
+    (mode === 'day' ? '<p class="muted">每日沒有人事、固定支出（月結），所以每日用「營收−當天進貨」看。真正的月盈餘請看「月」。</p>' : '') +
+    (miss.length ? '<p class="warn">⚠ ' + esc(miss.join('、')) + ' 的資料還沒下載（可能沒網路），連上網路後再打開一次。</p>' : '') +
+    '<p class="muted">粗體＝這段期間最高的分店。資料是這台裝置最後一次同步的（含還沒上傳的）。</p>';
+}
+
 /* ---------- 年度總覽：像舊表「總計」頁 ---------- */
 /* ---------- 總覽：日／月／年 ---------- */
 ST.ov = LS.get('fw_ov', 'month');
@@ -2140,8 +2244,14 @@ function renderOverview() {
   Array.prototype.forEach.call(document.querySelectorAll('#ov-seg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === ST.ov); });
   $('ov-month-pick').classList.toggle('hide', ST.ov === 'year' || ST.ov === 'all');
   $('ov-year-pick').classList.toggle('hide', ST.ov !== 'year');
-  ['dd-body', 'm-body', 'y-body'].forEach(function (id) { $(id).classList.toggle('hide', id !== { day: 'dd-body', month: 'm-body', year: 'y-body', all: 'y-body' }[ST.ov]); });
-  if (ST.ov === 'day') renderDayView(); else if (ST.ov === 'month') renderSummaryTab(); else if (ST.ov === 'all') renderAllYears(); else renderYearTab();
+  var canCmp = canCompare();
+  $('ov-cmp').classList.toggle('hide', !canCmp);
+  if (ST.ov === 'cmp' && !canCmp) ST.ov = 'month';
+  Array.prototype.forEach.call(document.querySelectorAll('#ov-seg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === ST.ov); });
+  if (ST.ov === 'cmp') { $('ov-month-pick').classList.add('hide'); $('ov-year-pick').classList.add('hide'); }
+  ['dd-body', 'm-body', 'y-body', 'c-body'].forEach(function (id) { $(id).classList.toggle('hide', id !== { day: 'dd-body', month: 'm-body', year: 'y-body', all: 'y-body', cmp: 'c-body' }[ST.ov]); });
+  if (ST.ov === 'cmp') renderCompare();
+  else if (ST.ov === 'day') renderDayView(); else if (ST.ov === 'month') renderSummaryTab(); else if (ST.ov === 'all') renderAllYears(); else renderYearTab();
 }
 var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 // 表格標題列的高度：讓「總計」列固定在標題下面
